@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>sculta-studio</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      display: flex;
+      flex-direction: column;
+      background: #f0f0f0;
+      color: #222;
+      font: 13px/1.5 "Segoe UI", "Microsoft YaHei", sans-serif;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      background: #e4e4e4;
+      border-bottom: 1px solid #b8b8b8;
+      flex-wrap: wrap;
+    }
+    header .title { font-weight: 600; margin-right: 8px; }
+    header .hint { color: #777; font-size: 12px; }
+    .spacer { flex: 1; }
+    select, button {
+      background: #f7f7f7;
+      color: #222;
+      border: 1px solid #a8a8a8;
+      border-radius: 2px;
+      padding: 3px 8px;
+      font: inherit;
+    }
+    button { cursor: pointer; }
+    button.primary { background: #d8e4f5; border-color: #7a97c4; font-weight: 600; }
+    button:disabled { opacity: .5; cursor: default; }
+    main { flex: 1; min-height: 0; display: flex; }
+    .editor {
+      width: 42%;
+      min-width: 280px;
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid #b8b8b8;
+    }
+    .editor textarea {
+      flex: 1;
+      width: 100%;
+      resize: none;
+      border: 0;
+      outline: none;
+      padding: 10px;
+      background: #fbfbfb;
+      color: #222;
+      font: 13px/1.55 Consolas, "Cascadia Mono", monospace;
+      tab-size: 2;
+    }
+    .preview {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .stage {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px;
+      overflow: auto;
+      background: #f0f0f0;
+    }
+    .stage img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      display: none;
+      border: 1px solid #c8c8c8;
+      background: #fff;
+    }
+    .stage .placeholder { color: #888; }
+    .status {
+      border-top: 1px solid #b8b8b8;
+      background: #f0f0f0;
+      padding: 6px 10px;
+      max-height: 42%;
+      overflow: auto;
+    }
+    .badge { font-weight: 600; }
+    .badge.ok { color: #1a7a3a; }
+    .badge.err { color: #b3261e; }
+    .error {
+      margin-top: 6px;
+      padding: 6px 8px;
+      border: 1px solid #d9a3a0;
+      background: #fbeceb;
+      color: #b3261e;
+      white-space: pre-wrap;
+      font-family: Consolas, monospace;
+      font-size: 12px;
+    }
+    .warn {
+      margin-top: 6px;
+      color: #8a5a00;
+      white-space: pre-wrap;
+      font-size: 12px;
+    }
+    .meta { color: #666; font-size: 12px; margin-top: 4px; white-space: pre-wrap; }
+    table { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 12px; background: #fafafa; }
+    th, td { text-align: left; padding: 2px 6px; border: 1px solid #c8c8c8; }
+    th { background: #e6e6e6; font-weight: 600; }
+    td.num { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body>
+  <header>
+    <span class="title">sculta-studio</span>
+    <span class="hint">Ctrl+Enter 渲染</span>
+    <span class="spacer"></span>
+    <select id="view" title="视角">
+      <option value="quad">quad 四视图</option>
+      <option value="iso">iso 等轴</option>
+      <option value="front">front 正视</option>
+      <option value="back">back 后视</option>
+      <option value="right">right 右视</option>
+      <option value="left">left 左视</option>
+      <option value="top">top 俯视</option>
+    </select>
+    <select id="mode" title="渲染模式">
+      <option value="shaded">shaded 着色</option>
+      <option value="wire">wire 线框</option>
+      <option value="section">section 剖面</option>
+      <option value="scale">scale 标尺</option>
+    </select>
+    <select id="size" title="分辨率">
+      <option value="512">512</option>
+      <option value="768" selected>768</option>
+      <option value="1024">1024</option>
+    </select>
+    <button id="renderBtn" class="primary">渲染</button>
+  </header>
+
+  <main>
+    <section class="editor">
+      <textarea id="code" spellcheck="false" placeholder="Sculta-Pipe script"></textarea>
+    </section>
+    <section class="preview">
+      <div class="stage">
+        <span class="placeholder" id="placeholder">未渲染</span>
+        <img id="out" alt="render" />
+      </div>
+      <div class="status">
+        <div id="summary"><span class="badge err">未渲染</span></div>
+        <div id="error" class="error" style="display:none"></div>
+        <div id="warn" class="warn" style="display:none"></div>
+        <div id="meta" class="meta"></div>
+        <table id="partsTable" style="display:none">
+          <thead>
+            <tr><th>part</th><th>watertight</th><th>faces</th><th>volume</th><th>bbox</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const codeEl = document.getElementById("code");
+    const viewEl = document.getElementById("view");
+    const modeEl = document.getElementById("mode");
+    const sizeEl = document.getElementById("size");
+    const btn = document.getElementById("renderBtn");
+    const img = document.getElementById("out");
+    const placeholder = document.getElementById("placeholder");
+    const summary = document.getElementById("summary");
+    const errorEl = document.getElementById("error");
+    const warnEl = document.getElementById("warn");
+    const metaEl = document.getElementById("meta");
+    const partsTable = document.getElementById("partsTable");
+    const partsBody = partsTable.querySelector("tbody");
+
+    function fmt(n, digits = 4) {
+      if (typeof n !== "number" || !isFinite(n)) return "-";
+      if (n === 0) return "0";
+      const abs = Math.abs(n);
+      if (abs >= 1e-3 && abs < 1e5) return n.toFixed(digits).replace(/\.?0+$/, "");
+      return n.toExponential(2);
+    }
+
+    function showError(msg) {
+      img.style.display = "none";
+      img.removeAttribute("src");
+      placeholder.style.display = "";
+      placeholder.textContent = "渲染失败";
+      summary.innerHTML = '<span class="badge err">失败</span>';
+      errorEl.textContent = msg;
+      errorEl.style.display = "";
+      warnEl.style.display = "none";
+      metaEl.textContent = "";
+      partsTable.style.display = "none";
+    }
+
+    async function render() {
+      btn.disabled = true;
+      btn.textContent = "渲染中…";
+      try {
+        const res = await fetch("/api/render", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            code: codeEl.value,
+            view: viewEl.value,
+            mode: modeEl.value,
+            size: Number(sizeEl.value),
+          }),
+        });
+        const data = await res.json();
+        if (!data.png) {
+          showError(data.error || data.text || "未知错误");
+          return;
+        }
+
+        img.src = "data:image/png;base64," + data.png;
+        img.style.display = "block";
+        placeholder.style.display = "none";
+
+        errorEl.style.display = "none";
+        summary.innerHTML = data.ok
+          ? '<span class="badge ok">几何通过</span>'
+          : '<span class="badge err">几何未通过</span>';
+        metaEl.textContent = `${fmt(data.elapsed_ms, 2)} ms | ${viewEl.value} | ${modeEl.value} | ${sizeEl.value}px`
+          + (data.text ? "\n" + data.text.trim() : "");
+
+        if (data.warnings && data.warnings.length) {
+          warnEl.textContent = "警告:\n" + data.warnings.join("\n");
+          warnEl.style.display = "";
+        } else {
+          warnEl.style.display = "none";
+        }
+
+        const parts = data.parts || {};
+        const names = Object.keys(parts);
+        if (names.length) {
+          partsBody.innerHTML = "";
+          for (const name of names) {
+            const p = parts[name];
+            const tr = document.createElement("tr");
+            const size = Array.isArray(p.size) ? p.size.map((v) => fmt(v, 3)).join(" x ") : "-";
+            tr.innerHTML = `<td>${name}</td>`
+              + `<td>${p.watertight ? "yes" : "no"}</td>`
+              + `<td class="num">${p.faces}</td>`
+              + `<td class="num">${fmt(p.volume)}</td>`
+              + `<td class="num">${size}</td>`;
+            partsBody.appendChild(tr);
+          }
+          partsTable.style.display = "";
+        } else {
+          partsTable.style.display = "none";
+        }
+      } catch (err) {
+        showError("请求失败: " + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "渲染";
+      }
+    }
+
+    btn.addEventListener("click", render);
+    [viewEl, modeEl, sizeEl].forEach((el) => el.addEventListener("change", render));
+    codeEl.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+        e.preventDefault();
+        render();
+      }
+    });
+
+    (async () => {
+      try {
+        const res = await fetch("/api/example");
+        const data = await res.json();
+        codeEl.value = data.code || "";
+      } catch {
+        codeEl.value = "";
+      }
+      render();
+    })();
+  </script>
+</body>
+</html>

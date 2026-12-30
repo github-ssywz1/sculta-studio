@@ -1,0 +1,13 @@
+{
+  "name": "sculta-studio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Sculta-Pipe 本地可视化预览工具",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "sculta-3d": "^0.4.6"
+  }
+}
